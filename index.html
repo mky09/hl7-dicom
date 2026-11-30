@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HL7 Mesaj Okuyucu</title>
+<style>
+:root{
+  --bg:#0b1220;--panel:#111c2e;--panel2:#16243a;--line:#263852;
+  --text:#e8eef8;--muted:#93a6bf;--accent:#62b6ff;--green:#57d6ad;
+  --orange:#ffbd69;--purple:#c4a2ff;--red:#ff8585;--cyan:#72dce5;
+}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(circle at 15% 0%,#172b45 0,#0b1220 42%);color:var(--text);font:14px/1.5 "Segoe UI",Arial,sans-serif}
+header{padding:14px clamp(16px,3vw,36px) 10px;border-bottom:1px solid var(--line);background:#0c1728dd}
+h1{font-size:22px;margin:0 0 3px;letter-spacing:.2px}
+.sub{color:var(--muted);margin:0}
+main{max-width:1800px;margin:auto;padding:12px clamp(12px,2.5vw,28px) 28px}
+.toolbar{display:flex;gap:9px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
+button,.filelabel{border:1px solid #36516f;background:#1a2b43;color:var(--text);padding:9px 13px;border-radius:9px;cursor:pointer;font-weight:600}
+button:hover,.filelabel:hover{border-color:var(--accent);background:#203955}
+button.primary{background:#1769a9;border-color:#278bd4}
+button.ghost{background:transparent}
+input[type=file]{display:none}
+.editor{background:#0b1524;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.compare-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.compare-col{min-width:0}
+.compare-col .editor{height:auto;min-height:0}
+.compare-col .messageblocks{height:auto;min-height:110px;max-height:none;overflow:visible;padding:10px;font-size:11px;line-height:1.5}
+.compare-col .editorhead{padding:8px 11px;font-size:12px}
+.compare-col .rawblocks{height:auto;max-height:none;min-height:0;overflow:visible;padding:9px;align-content:flex-start}
+.compare-col .rawblock{font-size:10px;padding:7px 9px}
+.compare-col .rawblock .blockhead{font-size:10px}
+.compare-title{font-weight:800;color:#dce9f8;margin:0 0 5px;font-size:14px}
+.compare-col .rawview{margin:7px 0 0}
+.compare-grid{align-items:start}
+.compare-col{display:flex;flex-direction:column}
+.compare-col .rawblock{max-width:100%}
+.compare-col .rawblock .blocktext{overflow-wrap:anywhere;white-space:pre-wrap}
+.stats{margin-top:22px}
+.compare-col .paneltitle{padding:8px 11px;font-size:12px}
+.compare-col .rawblock{flex:0 1 auto}
+.stats{margin:10px 0;gap:8px}
+.stat{padding:7px 11px;min-width:90px}
+.stat b{font-size:17px}
+.layout{gap:10px}
+.segmentlist{max-height:300px}
+.detailbody{padding:10px}
+.footer{margin-top:10px}
+@media(max-width:850px){.compare-grid{grid-template-columns:1fr}.compare-col .rawblocks{height:auto;max-height:none;min-height:0}.layout{grid-template-columns:1fr}}
+.editorhead{padding:10px 14px;background:#142239;color:var(--muted);display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+textarea{display:block;width:100%;min-height:190px;resize:vertical;border:0;outline:0;background:#0b1524;color:#dce9f8;padding:16px;font:13px/1.65 Consolas,"Courier New",monospace;white-space:pre;tab-size:4}
+.messageblocks{min-height:110px;max-height:none;overflow:visible;padding:14px;background:#0b1524;color:#dce9f8;font:13px/1.8 Consolas,"Courier New",monospace;outline:none;white-space:pre-wrap;overflow-wrap:anywhere}
+.messageblocks:empty:before{content:attr(data-placeholder);color:#71849d}
+.inline-segment{display:inline-block;white-space:pre-wrap;overflow-wrap:anywhere;padding:2px 5px;margin:2px 2px;border:1px solid #36516f;border-left:4px solid var(--inline-color);border-radius:6px;background:#142239;cursor:pointer;vertical-align:baseline}
+.inline-segment:hover{background:#1d3552}
+.inline-segment.active{background:#24415f;outline:2px solid var(--inline-color);box-shadow:0 0 0 3px #62b6ff22}
+.messageblocks:focus{box-shadow:inset 0 0 0 1px #47729b}
+.source-segment{display:block;white-space:pre-wrap;overflow-wrap:anywhere;padding:4px 8px;margin:3px 0;border:1px solid transparent;border-left:4px solid var(--source-color);border-radius:6px;cursor:pointer}
+.source-segment:hover{background:#172b43}
+.source-segment.active{font-weight:900;color:#fff;background:#28496b;border:2px solid var(--source-color);border-left-width:6px;box-shadow:0 0 0 2px #62b6ff33}
+.rawblock.active{font-weight:800}
+
+.hint{color:var(--muted);font-size:12px;margin:8px 2px 18px}
+.stats{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 13px;min-width:110px}
+.stat b{display:block;font-size:19px;color:#fff}.stat span{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.6px}
+.layout{display:grid;grid-template-columns:minmax(270px, .85fr) minmax(0,2fr);gap:14px;align-items:start}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.paneltitle{padding:12px 15px;border-bottom:1px solid var(--line);font-weight:700;display:flex;justify-content:space-between;align-items:center}
+.segmentlist{padding:8px;max-height:720px;overflow:auto}
+.segitem{display:flex;align-items:center;gap:9px;width:100%;text-align:left;margin:3px 0;padding:9px 10px;background:transparent;border:1px solid transparent;border-radius:8px}
+.segitem.active{background:#1d3552;border-color:#47729b}
+.segcode{font:bold 13px Consolas,monospace;min-width:48px}
+.segdesc{color:var(--muted);font-size:12px;flex:1}
+.pill{font-size:11px;border-radius:20px;padding:2px 7px;background:#263b55;color:#c9d8e9}
+.detail{min-width:0}
+.detailbody{padding:14px}
+.segmentraw{font:12px/1.6 Consolas,monospace;background:#0a1422;border:1px solid var(--line);padding:11px;border-radius:8px;overflow-wrap:anywhere;color:#d8e6f6;margin-bottom:13px}
+.fieldgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:9px}
+.field{background:var(--panel2);border:1px solid #293e59;border-radius:9px;padding:10px;min-width:0}
+.fieldtop{display:flex;justify-content:space-between;gap:8px;margin-bottom:5px}
+.fieldname{font-weight:700;color:#fff}.fieldno{color:var(--accent);font:12px Consolas,monospace}
+.fieldvalue{font:13px/1.55 Consolas,monospace;overflow-wrap:anywhere;color:#d8e6f6}
+.fieldmeta{font-size:11px;color:var(--muted);margin-top:5px}
+.exam-highlight{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;margin:3px 0;border:1px solid #b77a32;border-left:5px solid #ffbd69;border-radius:9px;background:linear-gradient(135deg,#4b351e,#292a30);color:#fff;font-weight:900;font-size:15px;letter-spacing:.2px;box-shadow:0 3px 12px #0005}
+.exam-code{font:700 11px Consolas,monospace;color:#ffd49a;background:#6a4826;padding:3px 6px;border-radius:5px}
+.comp{display:inline-block;margin:2px 3px 2px 0;padding:2px 6px;border-radius:5px;background:#243c59;border:1px solid #365575}
+.comp:nth-child(4n+1){background:#243c59}.comp:nth-child(4n+2){background:#3b3156;border-color:#5b4b7c}
+.comp:nth-child(4n+3){background:#23463f;border-color:#356b5d}.comp:nth-child(4n){background:#4a3a28;border-color:#795d3c}
+.empty{padding:24px;color:var(--muted);text-align:center}
+.legend{display:flex;gap:8px;flex-wrap:wrap;padding:10px 14px;border-top:1px solid var(--line);color:var(--muted);font-size:11px}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:4px}
+.search{background:#0b1524;border:1px solid var(--line);border-radius:8px;color:var(--text);padding:8px 10px;width:min(240px,55vw);outline:none}
+.search:focus{border-color:var(--accent)}
+.rawview{margin:0 0 16px}
+.rawblocks{padding:12px;display:flex;flex-wrap:wrap;gap:9px;max-height:none;overflow:visible;background:#0b1524}
+.rawblock{display:block;max-width:100%;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.6 Consolas,monospace;background:#142239;border:1px solid #36516f;border-left:4px solid var(--block-color);border-radius:8px;padding:10px 12px;color:#e3edf9;cursor:pointer}
+.rawblock:hover{background:#1b304a;border-color:var(--block-color)}
+.rawblock.active{background:#24415f;outline:2px solid var(--block-color);box-shadow:0 0 0 3px #62b6ff22}
+.rawblock .blockhead{display:block;color:var(--block-color);font-weight:bold;margin-bottom:4px}
+.rawblock .blocktext{display:block}
+.footer{color:var(--muted);font-size:12px;margin-top:16px}
+@media(max-width:800px){.layout{grid-template-columns:1fr}.segmentlist{max-height:280px}.fieldgrid{grid-template-columns:1fr}}
+
+/* Full-message view: content grows naturally; only the page scrolls. */
+.compare-col .editor,
+.compare-col .rawview{
+  height:auto !important;
+  min-height:0 !important;
+  overflow:visible !important;
+}
+.compare-col .messageblocks{
+  display:block !important;
+  height:auto !important;
+  min-height:0 !important;
+  max-height:none !important;
+  overflow:visible !important;
+  overflow-y:visible !important;
+  overflow-x:visible !important;
+  white-space:normal !important;
+}
+.compare-col .rawblocks{
+  display:flex !important;
+  height:auto !important;
+  min-height:0 !important;
+  max-height:none !important;
+  overflow:visible !important;
+  overflow-y:visible !important;
+  overflow-x:visible !important;
+}
+.compare-col .source-segment{
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+}
+
+</style>
+</head>
+<body>
+<header>
+  <h1>HL7 Mesaj Okuyucu</h1>
+  <p class="sub">Mesajı segmentlere ayırın, alanları ve bileşenleri renklerle takip edin.</p>
+</header>
+<main>
+  <div class="toolbar">
+    <button class="primary" id="parseBtn">Mesajı çözümle</button>
+    <button id="sampleBtn">Örnek HL7 yükle</button>
+    <button id="clearBtn" class="ghost">Temizle</button>
+    <label class="filelabel" for="fileInput">Dosyayı Mesaj A'ya aç</label>
+    <input id="fileInput" type="file" accept=".hl7,.txt,.log,.dat">
+    <button id="copyBtn" class="ghost">Mesajları kopyala</button>
+    <button id="openDicomBtn" class="ghost" title="DICOM Inspector uygulamasını ayrı sayfada aç">DICOM Inspectorı Aç ↗</button>
+  </div>
+  <div class="compare-grid">
+    <section class="compare-col">
+      <h3 class="compare-title">1. HL7 Mesajı</h3>
+      <section class="editor">
+        <div class="editorhead"><span>HAM MESAJ A</span><span>Kaynak mesaj</span></div>
+        <div id="messageBlocksA" class="messageblocks" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true" data-placeholder="Birinci HL7 mesajını buraya yapıştırın..."></div>
+      </section>
+      <section class="panel rawview">
+        <div class="paneltitle"><span>Mesaj A – Bloklar</span><span class="pill">Bloğa tıkla</span></div>
+        <div class="rawblocks" id="rawBlocksA"><div class="empty">Mesaj A bekleniyor.</div></div>
+      </section>
+    </section>
+    <section class="compare-col">
+      <h3 class="compare-title">2. HL7 Mesajı</h3>
+      <section class="editor">
+        <div class="editorhead"><span>HAM MESAJ B</span><span>Karşılaştırılacak mesaj</span></div>
+        <div id="messageBlocksB" class="messageblocks" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true" data-placeholder="İkinci HL7 mesajını buraya yapıştırın..."></div>
+      </section>
+      <section class="panel rawview">
+        <div class="paneltitle"><span>Mesaj B – Bloklar</span><span class="pill">Bloğa tıkla</span></div>
+        <div class="rawblocks" id="rawBlocksB"><div class="empty">Mesaj B bekleniyor.</div></div>
+      </section>
+    </section>
+  </div>
+  <div class="hint">İki HL7 mesajını yan yana yapıştırıp çözümleyebilirsin. Bir blok seçildiğinde ilgili mesajın kaynak satırı ve alan ayrıntıları aşağıda gösterilir.</div>
+
+  <div class="stats" id="stats" hidden>
+    <div class="stat"><b id="statSegments">0</b><span>Segment</span></div>
+    <div class="stat"><b id="statFields">0</b><span>Alan</span></div>
+    <div class="stat"><b id="statObx">0</b><span>OBX</span></div>
+    <div class="stat"><b id="statChars">0</b><span>Karakter</span></div>
+  </div>
+
+  <div class="layout">
+    <section class="panel">
+      <div class="paneltitle"><span>Segment listesi</span><input class="search" id="filter" placeholder="Segment ara..."></div>
+      <div class="segmentlist" id="segmentList"><div class="empty">Henüz çözümlenmiş mesaj yok.</div></div>
+      <div class="legend">
+        <span><i class="dot" style="background:#62b6ff"></i>Başlık</span>
+        <span><i class="dot" style="background:#57d6ad"></i>Hasta</span>
+        <span><i class="dot" style="background:#ffbd69"></i>İstem</span>
+        <span><i class="dot" style="background:#c4a2ff"></i>Sonuç</span>
+      </div>
+    </section>
+    <section class="panel detail">
+      <div class="paneltitle"><span id="detailTitle">Segment ayrıntısı</span><span class="pill" id="detailIndex">Seçim bekleniyor</span></div>
+      <div class="detailbody" id="detailBody"><div class="empty">Soldan bir segment seçin. Alan numarası, HL7 alan adı ve bileşenleri burada gösterilir.</div></div>
+    </section>
+  </div>
+  <p class="footer">Not: Alan adları yaygın HL7 v2 segmentlerine göre açıklanır. Mesajın gerçek anlamı kullanılan HL7 sürümüne, profil/entegrasyon kılavuzuna ve gönderici sistemin uygulamasına göre değişebilir. Bu araç mesajı değiştirmez; yalnızca okunabilir biçimde gösterir.</p>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const sample = `MSH|^~\\&|SISOFTAPP|SISOFT|TELETIP|TELETIP|20261130103000||ORM^O01|202611301030001|P|2.3.1
+PID|1||198162^^^SISOFT||KARABALIK^GÜLLÜZAR||19681216|F
+PV1|1|O|RADYOLOJI^01^ODA
+ORC|NW|ISTEM123
+OBR|1|ISTEM123||MR001^BEYIN MR||20261130102500
+OBX|1|TX|SIKAYET^ŞİKAYET||Baş ağrısı ve baş dönmesi
+OBX|2|TX|OZGEÇMIS^ÖZGEÇMİŞ||Hipertansiyon
+`;
+const descriptions = {
+MSH:"Mesaj başlığı",SFT:"Yazılım bilgisi",NTE:"Not",PID:"Hasta kimlik bilgileri",PD1:"Hasta ek bilgileri",NK1:"Hasta yakını",PV1:"Hasta kabul / ziyaret",PV2:"Ziyaret ek bilgileri",
+ORC:"Ortak istem bilgileri",OBR:"Tetkik / gözlem istemi",OBX:"Gözlem sonucu / veri",AL1:"Alerji bilgisi",DG1:"Tanı",PR1:"Prosedür",RXA:"İlaç uygulaması",RXE:"İlaç istemi",RXO:"İlaç siparişi",IN1:"Sigorta bilgisi",GT1:"Garantör bilgisi",MSA:"Onay bilgisi",ERR:"Hata bilgisi",EVN:"Olay bilgisi",SCH:"Randevu",TQ1:"Zamanlama bilgisi",ZDS:"Yerel özel segment"
+};
+const fieldNames = {
+MSH:["","Kodlama karakterleri","Gönderen uygulama","Gönderen kurum","Alıcı uygulama","Alıcı kurum","Mesaj tarih/saat","Güvenlik","Mesaj tipi","Mesaj kontrol ID","İşleme ID","HL7 sürümü","Sıra numarası","Devam işaretçisi","Kabul gecikmesi","Karakter seti"],
+PID:["Set ID","Hasta ID","Hasta listesi ID","Alternatif hasta ID","Hasta adı","Anne kızlık soyadı","Doğum tarihi","Cinsiyet","Hasta aliası","Irk","Adres","Telefon / iletişim","Birincil dil","Medeni durum","Din","Hesap numarası","SSN / ulusal ID","Doğum yeri","Çoklu doğum göstergesi","Doğum sırası"],
+PV1:["Set ID","Hasta sınıfı","Atanmış konum","Kabul yeri","Geçici konum","Önceki konum","Kabul türü","Sevk kaynağı","Doktor","Konsültasyon doktoru","Hizmet tesisi"],
+ORC:["İstem kontrolü","İstem numarası","Placer grup numarası","Filler istem numarası","İstem durumu","Yanıt bekleme","Miktar / zamanlama","Parent","İşlem tarihi/saat","İşlem kontrol tarihi"],
+OBR:["Set ID","Placer istem numarası","Filler istem numarası","Evrensel hizmet ID / tetkik","Öncelik","İstenen tarih/saat","Gözlem tarihi/saat","Gözlem bitiş tarihi/saat","Toplama miktarı","Toplayıcı","Toplama işlemi","Tehlike kodu","Klinik bilgi","Sevk kaynağı","İstem veren doktor","İstem veren konum","Rapor veren doktor"],
+OBX:["Set ID","Değer tipi","Gözlem ID","Alt ID","Gözlem değeri","Birim","Referans aralığı","Anormal işaret","Olasılık","Sonuç durumu","Gözlem tarihi/saat","Analiz tarihi/saat","Sorumlu gözlemci"]
+};
+const category = s => s==="MSH"||s==="SFT"?"#62b6ff":(["PID","PD1","NK1","PV1","PV2","AL1"].includes(s)?"#57d6ad":(["ORC","OBR","SCH","TQ1"].includes(s)?"#ffbd69":(["OBX","NTE","DG1","PR1"].includes(s)?"#c4a2ff":"#72dce5")));
+let parsed=[], selected=-1;
+function normalize(text){
+  let t=text.replace(/\r\n/g,"\n").replace(/\r/g,"\n").replace(/\u000b/g,"").replace(/\u001c/g,"\n").trim();
+  if(!t)return [];
+  let lines=t.split(/\n+/).map(x=>x.trim()).filter(Boolean);
+  if(lines.length>1)return lines;
+  // Mesaj tek satırsa bilinen segment kodlarının önündeki ayırıcıları satır sonuna çevir.
+  return t.replace(/([|])(?=(?:MSH|SFT|NTE|PID|PD1|NK1|PV1|PV2|ORC|OBR|OBX|AL1|DG1|PR1|RXA|RXE|RXO|IN1|GT1|MSA|ERR|EVN|SCH|TQ1|ZDS)\|)/g,"$1\n").split(/\n+/).filter(Boolean);
+}
+function getEditorText(){
+ const host=$("messageBlocks");
+ return host ? host.innerText.replace(/\\u00a0/g," ").trim() : $("message").value;
+}
+function paintEditorBlocks(){
+ const host=$("messageBlocks");
+ if(!host)return;
+ host.innerHTML="";
+ parsed.forEach((seg,i)=>{
+   const span=document.createElement("span");
+   span.className="inline-segment"+(i===selected?" active":"");
+   span.style.setProperty("--inline-color",category(seg.code));
+   span.textContent=seg.line;
+   span.title="Tıklayınca segment kalın ve belirgin seçilir: "+seg.code;
+   span.addEventListener("click",()=>{
+     selected=i;
+     renderSourceBlocks();renderRawBlocks();renderList();renderDetail();
+   });
+   host.appendChild(span);
+   if(i<parsed.length-1)host.appendChild(document.createTextNode("\\n"));
+ });
+}
+function renderSourceBlocks(){
+ ["A","B"].forEach(side=>{
+   const host=$("messageBlocks"+side);
+   if(!host)return;
+   const sideSegments=parsed.filter(x=>x.side===side);
+   host.innerHTML="";
+   sideSegments.forEach(seg=>{
+     const line=document.createElement("div");
+     line.className="source-segment"+(parsed.indexOf(seg)===selected?" active":"");
+     line.style.setProperty("--source-color",category(seg.code));
+     line.dataset.index=parsed.indexOf(seg);
+     line.textContent=seg.line;
+     line.addEventListener("click",()=>{
+       selected=parsed.indexOf(seg);
+       renderSourceBlocks();renderRawBlocks();renderList();renderDetail();
+     });
+     host.appendChild(line);
+   });
+ });
+}
+function parse(){
+ const all=[];
+ ["A","B"].forEach(side=>{
+   const raw=$("messageBlocks"+side).innerText.trim();
+   normalize(raw).forEach((line,i)=>{
+     const code=line.slice(0,3);
+     const sep=code==="MSH"?(line[3]||"|"):"|";
+     const parts=line.split(sep);
+     let fields=[];
+     if(code==="MSH"){
+       fields.push({n:1,v:sep});fields.push({n:2,v:parts[1]||""});
+       for(let j=2;j<parts.length;j++)fields.push({n:j+1,v:parts[j]});
+     }else{
+       for(let j=1;j<parts.length;j++)fields.push({n:j,v:parts[j]});
+     }
+     all.push({code,line,fields,index:i+1,side});
+   });
+ });
+ parsed=all;
+ $("stats").hidden=!parsed.length;
+ $("statSegments").textContent=parsed.length;
+ $("statFields").textContent=parsed.reduce((a,s)=>a+s.fields.length,0);
+ $("statObx").textContent=parsed.filter(s=>s.code==="OBX").length;
+ $("statChars").textContent=$("messageBlocksA").innerText.length+$("messageBlocksB").innerText.length;
+ selected=parsed.length?0:-1;
+ renderSourceBlocks();renderRawBlocks();renderList();renderDetail();
+}
+function getExamLabel(seg){
+ if(seg.code!=="OBR")return "";
+ const f=seg.fields.find(x=>x.n===4);
+ if(!f||!f.v)return "";
+ const parts=f.v.split("^");
+ return parts.length>1 ? parts.slice(1).filter(Boolean).join(" · ") : f.v;
+}
+function renderRawBlocks(){
+ ["A","B"].forEach(side=>{
+   const host=$("rawBlocks"+side);host.innerHTML="";
+   const items=parsed.map((s,i)=>({...s,_i:i})).filter(s=>s.side===side);
+   if(!items.length){host.innerHTML=`<div class="empty">Mesaj ${side} bekleniyor.</div>`;return}
+   items.forEach(s=>{
+     const b=document.createElement("button");b.type="button";
+     b.className="rawblock"+(s._i===selected?" active":"");
+     b.style.setProperty("--block-color",category(s.code));
+     const head=document.createElement("span");head.className="blockhead";
+     head.textContent=`${s.code} · ${descriptions[s.code]||"Tanımsız segment"} · #${s.index}`;
+     const exam=getExamLabel(s);
+     if(exam){const tag=document.createElement("span");tag.className="exam-highlight";tag.textContent="TETKİK: "+exam;head.appendChild(document.createElement("br"));head.appendChild(tag);}
+     const content=document.createElement("span");content.className="blocktext";content.textContent=s.line;
+     b.append(head,content);
+     b.onclick=()=>{selected=s._i;renderSourceBlocks();renderRawBlocks();renderList();renderDetail();const source=$("messageBlocks"+side).querySelector(`[data-index="${s._i}"]`);if(source)source.scrollIntoView({block:"nearest",behavior:"smooth"});};
+     host.appendChild(b);
+   });
+ });
+}
+function renderList(){
+ const q=$("filter").value.toLowerCase();
+ const list=$("segmentList");list.innerHTML="";
+ const visible=parsed.map((s,i)=>({...s,i})).filter(s=>(s.code+" "+(descriptions[s.code]||"")).toLowerCase().includes(q));
+ if(!visible.length){list.innerHTML='<div class="empty">Eşleşen segment bulunamadı.</div>';return}
+ visible.forEach(s=>{
+   const b=document.createElement("button");b.className="segitem"+(s.i===selected?" active":"");
+   b.innerHTML=`<span class="segcode" style="color:${category(s.code)}">${esc(s.code)}</span><span class="segdesc">${esc(descriptions[s.code]||"Özel / tanımsız segment")} · Mesaj ${s.side}</span><span class="pill">#${s.index}</span>`;
+   b.onclick=()=>{selected=s.i;renderSourceBlocks();renderRawBlocks();renderList();renderDetail();const source=$("messageBlocks"+s.side).querySelector(`[data-index="${s.i}"]`);if(source)source.scrollIntoView({block:"nearest",behavior:"smooth"});};
+   list.appendChild(b);
+ });
+}
+function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function renderDetail(){
+ if(selected<0||!parsed[selected])return;
+ const s=parsed[selected];$("detailTitle").textContent=`Mesaj ${s.side} · `+s.code+" — "+(descriptions[s.code]||"Tanımsız segment");
+ $("detailIndex").textContent=`${s.index}. segment`;
+ const body=$("detailBody");body.innerHTML="";
+ const raw=document.createElement("div");raw.className="segmentraw";raw.textContent=s.line;body.appendChild(raw);
+ const grid=document.createElement("div");grid.className="fieldgrid";
+ s.fields.forEach(f=>{
+   const card=document.createElement("div");card.className="field";
+   const name=s.code==="MSH"?(f.n===1?"Alan ayıracı":f.n===2?"Kodlama karakterleri":(fieldNames.MSH[f.n-1]||"MSH alanı")):((fieldNames[s.code]||[])[f.n-1]||"Alan "+f.n);
+   const top=document.createElement("div");top.className="fieldtop";
+   top.innerHTML=`<span class="fieldname">${esc(name)}</span><span class="fieldno">${s.code}-${f.n}</span>`;
+   card.appendChild(top);
+   const val=document.createElement("div");val.className="fieldvalue";
+   if(!f.v){val.textContent="(boş)";val.style.color="var(--muted)"}
+   else if(s.code==="OBR" && f.n===4){
+     const parts=f.v.split("^");
+     const code=document.createElement("span");
+     code.className="exam-code";
+     code.textContent=parts[0]||"Tetkik kodu";
+     val.appendChild(code);
+     const exam=document.createElement("span");
+     exam.className="exam-highlight";
+     exam.textContent=parts.slice(1).filter(Boolean).join(" · ") || f.v;
+     val.appendChild(exam);
+   }
+   else{
+     const reps=f.v.split("~");
+     reps.forEach((rep,ri)=>{
+       if(ri){const sep=document.createElement("span");sep.textContent="  ~  ";sep.style.color="var(--orange)";val.appendChild(sep)}
+       rep.split("^").forEach((comp,ci)=>{
+         if(ci){const sep=document.createElement("span");sep.textContent=" ^ ";sep.style.color="var(--accent)";val.appendChild(sep)}
+         const chip=document.createElement("span");chip.className="comp";chip.textContent=comp||"∅";chip.title=`Bileşen ${ci+1}`;val.appendChild(chip);
+       });
+     });
+   }
+   card.appendChild(val);
+   const meta=document.createElement("div");meta.className="fieldmeta";
+   const componentCount=f.v?f.v.split("~").reduce((a,r)=>a+r.split("^").length,0):0;
+   meta.textContent=f.v?`${f.v.split("~").length} tekrar · ${componentCount} bileşen`:"Değer girilmemiş";
+   card.appendChild(meta);grid.appendChild(card);
+ });
+ body.appendChild(grid);
+}
+$("openDicomBtn").onclick=()=>{window.open("dicom_inspector.html","_blank","noopener");};
+$("parseBtn").onclick=parse;
+$("sampleBtn").onclick=()=>{$("messageBlocksA").innerText=sample;$("messageBlocksB").innerText=sample.replace("KARABALIK^GÜLLÜZAR","ÖRNEK^HASTA").replace("Baş ağrısı ve baş dönmesi","Kontrol amaçlı baş ağrısı");parse()};
+$("clearBtn").onclick=()=>{["A","B"].forEach(side=>$("messageBlocks"+side).innerHTML="");parsed=[];selected=-1;$("stats").hidden=true;renderRawBlocks();$("segmentList").innerHTML='<div class="empty">Henüz çözümlenmiş mesaj yok.</div>';$("detailTitle").textContent="Segment ayrıntısı";$("detailIndex").textContent="Seçim bekleniyor";$("detailBody").innerHTML='<div class="empty">Bir mesaj bloğu seçin.</div>'};
+$("filter").addEventListener("input",renderList);
+$("copyBtn").onclick=async()=>{const text="=== MESAJ A ===\\n"+$("messageBlocksA").innerText+"\\n\\n=== MESAJ B ===\\n"+$("messageBlocksB").innerText;try{await navigator.clipboard.writeText(text);$("copyBtn").textContent="Kopyalandı ✓";setTimeout(()=>$("copyBtn").textContent="Mesajları kopyala",1300)}catch(e){}};
+$("fileInput").onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{$("messageBlocksA").innerText=r.result;parse()};r.readAsText(f,"UTF-8");e.target.value=""};
+["A","B"].forEach(side=>$("messageBlocks"+side).addEventListener("input",()=>{clearTimeout(window["parseTimer"+side]);window["parseTimer"+side]=setTimeout(parse,500)}));
+$("messageBlocksA").innerText=sample;
+$("messageBlocksB").innerText=sample.replace("KARABALIK^GÜLLÜZAR","ÖRNEK^HASTA").replace("Baş ağrısı ve baş dönmesi","Kontrol amaçlı baş ağrısı");
+parse();
+</script>
+</body>
+</html>
